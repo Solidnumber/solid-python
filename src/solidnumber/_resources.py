@@ -3,17 +3,6 @@
 Reads call their REST address. Everything that changes something goes through
 `SolidClient.dispatch`, the same door the CLI uses.
 """
-Resource namespaces — `client.health.check()`, `client.contacts.list()`.
-
-Two resources for v0.0.1:
-  - HealthResource    : public, no auth required, proves the request path
-  - ContactsResource  : authenticated, paginated list, proves the auth +
-                        params plumbing
-
-Future codegen pass will hang every other resource (orders, agents, kb,
-etc.) off this same shape so user-facing API stays uniform.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
