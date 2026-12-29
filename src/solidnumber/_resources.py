@@ -1,4 +1,9 @@
-"""Resource namespaces — `client.health.check()`, `client.contacts.list()`.
+"""Resource namespaces: `client.contacts.list()`, `client.deals.create(...)`.
+
+Reads call their REST address. Everything that changes something goes through
+`SolidClient.dispatch`, the same door the CLI uses.
+"""
+Resource namespaces — `client.health.check()`, `client.contacts.list()`.
 
 Two resources for v0.0.1:
   - HealthResource    : public, no auth required, proves the request path
@@ -8,6 +13,7 @@ Two resources for v0.0.1:
 Future codegen pass will hang every other resource (orders, agents, kb,
 etc.) off this same shape so user-facing API stays uniform.
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -44,8 +50,8 @@ class ContactsResource(_Resource):
     ) -> dict[str, Any]:
         """GET /api/v1/crm/contacts.
 
-        Returns the API's standard paginated envelope:
-            {"items": [...], "total": N, "limit": L, "offset": O}
+        Returns one page:
+            {"contacts": [...], "total": N, "limit": L, "offset": O}
         """
         params: dict[str, Any] = {"limit": limit, "offset": offset}
         if search:
@@ -82,17 +88,14 @@ class VoiceResource(_Resource):
             confirm: REQUIRED. Pass `True` to actually place the call.
                 If `False`, the server returns a 400.
         """
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "voice_outbound_call",
-                "args": {
-                    "contact_id": contact_id,
-                    "intent": intent,
-                    "agent_type": agent_type,
-                },
-                "confirm": bool(confirm),
+        return self._client.dispatch(
+            "voice_outbound_call",
+            {
+                "contact_id": contact_id,
+                "intent": intent,
+                "agent_type": agent_type,
             },
+            confirm=confirm,
         )
 
     def send_sms(
@@ -109,17 +112,14 @@ class VoiceResource(_Resource):
         message. Consent + opt-out + DNC checks live in the backend
         verb impl — see solid-backend/services/ada_verbs.py::sms_send.
         """
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "sms_send",
-                "args": {
-                    "contact_id": contact_id,
-                    "message": message,
-                    "intent": intent,
-                },
-                "confirm": bool(confirm),
+        return self._client.dispatch(
+            "sms_send",
+            {
+                "contact_id": contact_id,
+                "message": message,
+                "intent": intent,
             },
+            confirm=confirm,
         )
 
 
@@ -132,51 +132,51 @@ class VoiceResource(_Resource):
 
 
 class KbResource(_Resource):
-    """Knowledge base writes (kb_articles). Reads use ADA chat or the search verb."""
+    """Knowledge base entries: what the business's AI knows."""
 
     def create(
         self,
         *,
         title: str,
         content: str,
-        category_id: int,
-        excerpt: str | None = None,
-        status: str = "draft",
+        category: str = "faqs",
+        ai_customer_visible: bool = True,
         confirm: bool = False,
     ) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "kb_entry_create",
-                "args": {
-                    "title": title,
-                    "content": content,
-                    "category_id": category_id,
-                    "excerpt": excerpt,
-                    "status": status,
-                },
-                "confirm": bool(confirm),
+        """Add an entry. By default the AI may use it when talking to customers;
+        pass `ai_customer_visible=False` to keep it internal."""
+        return self._client.dispatch(
+            "kb_entry_create",
+            {
+                "title": title,
+                "content": content,
+                "category": category,
+                "ai_customer_visible": ai_customer_visible,
             },
+            confirm=confirm,
         )
 
     def update(
         self,
-        article_id: int,
+        entry_id: int,
         *,
         title: str | None = None,
         content: str | None = None,
-        excerpt: str | None = None,
-        status: str | None = None,
+        category: str | None = None,
+        ai_customer_visible: bool | None = None,
         confirm: bool = False,
     ) -> dict[str, Any]:
-        args: dict[str, Any] = {"article_id": article_id}
-        if title is not None:    args["title"] = title
-        if content is not None:  args["content"] = content
-        if excerpt is not None:  args["excerpt"] = excerpt
-        if status is not None:   args["status"] = status
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={"verb": "kb_entry_update", "args": args, "confirm": bool(confirm)},
+        """Change an entry. Anything left out stays as it is."""
+        return self._client.dispatch(
+            "kb_entry_update",
+            {
+                "entry_id": entry_id,
+                "title": title,
+                "content": content,
+                "category": category,
+                "ai_customer_visible": ai_customer_visible,
+            },
+            confirm=confirm,
         )
 
 
@@ -195,21 +195,18 @@ class CalendarResource(_Resource):
         with_meet_link: bool = False,
         confirm: bool = False,
     ) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "google_calendar_event_create",
-                "args": {
-                    "title": title,
-                    "start_time": start_time,
-                    "end_time": end_time,
-                    "description": description,
-                    "location": location,
-                    "attendees": attendees,
-                    "with_meet_link": with_meet_link,
-                },
-                "confirm": bool(confirm),
+        return self._client.dispatch(
+            "google_calendar_event_create",
+            {
+                "title": title,
+                "start_time": start_time,
+                "end_time": end_time,
+                "description": description,
+                "location": location,
+                "attendees": attendees,
+                "with_meet_link": with_meet_link,
             },
+            confirm=confirm,
         )
 
 
@@ -226,13 +223,10 @@ class GmailResource(_Resource):
         cc: str | None = None,
         confirm: bool = False,
     ) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "google_gmail_send",
-                "args": {"to": to, "subject": subject, "body": body, "cc": cc},
-                "confirm": bool(confirm),
-            },
+        return self._client.dispatch(
+            "google_gmail_send",
+            {"to": to, "subject": subject, "body": body, "cc": cc},
+            confirm=confirm,
         )
 
 
@@ -250,20 +244,17 @@ class EmailResource(_Resource):
         reply_to: str | None = None,
         confirm: bool = False,
     ) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "email_send",
-                "args": {
-                    "to": to,
-                    "subject": subject,
-                    "body": body,
-                    "body_type": body_type,
-                    "sender_name": sender_name,
-                    "reply_to": reply_to,
-                },
-                "confirm": bool(confirm),
+        return self._client.dispatch(
+            "email_send",
+            {
+                "to": to,
+                "subject": subject,
+                "body": body,
+                "body_type": body_type,
+                "sender_name": sender_name,
+                "reply_to": reply_to,
             },
+            confirm=confirm,
         )
 
 
@@ -280,50 +271,37 @@ class DealsResource(_Resource):
         notes: str | None = None,
         confirm: bool = False,
     ) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "deals_create",
-                "args": {
-                    "title": title, "contact_id": contact_id,
-                    "amount_cents": amount_cents, "stage": stage, "notes": notes,
-                },
-                "confirm": bool(confirm),
+        return self._client.dispatch(
+            "deals_create",
+            {
+                "title": title,
+                "contact_id": contact_id,
+                "amount_cents": amount_cents,
+                "stage": stage,
+                "notes": notes,
             },
+            confirm=confirm,
         )
 
     def advance(self, deal_id: int, to_stage: str, *, confirm: bool = False) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "deals_advance",
-                "args": {"deal_id": deal_id, "to_stage": to_stage},
-                "confirm": bool(confirm),
-            },
+        return self._client.dispatch(
+            "deals_advance", {"deal_id": deal_id, "to_stage": to_stage}, confirm=confirm
         )
 
-    def won(self, deal_id: int, *, amount_cents: int | None = None, confirm: bool = False) -> dict[str, Any]:
+    def won(
+        self, deal_id: int, *, amount_cents: int | None = None, confirm: bool = False
+    ) -> dict[str, Any]:
         args: dict[str, Any] = {"deal_id": deal_id}
         if amount_cents is not None:
             args["amount_cents"] = amount_cents
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={"verb": "deals_won", "args": args, "confirm": bool(confirm)},
-        )
+        return self._client.dispatch("deals_won", args, confirm=confirm)
 
 
 class LeadsResource(_Resource):
     """Lead form submissions. `promote` turns one into a CRM Contact."""
 
     def promote(self, lead_id: int, *, confirm: bool = False) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "crm_lead_promote",
-                "args": {"lead_id": lead_id},
-                "confirm": bool(confirm),
-            },
-        )
+        return self._client.dispatch("crm_lead_promote", {"lead_id": lead_id}, confirm=confirm)
 
 
 class AppointmentsResource(_Resource):
@@ -341,40 +319,45 @@ class AppointmentsResource(_Resource):
         description: str | None = None,
         confirm: bool = False,
     ) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "appointment_book",
-                "args": {
-                    "title": title, "start_time": start_time, "end_time": end_time,
-                    "customer_id": customer_id, "staff_id": staff_id,
-                    "location": location, "description": description,
-                },
-                "confirm": bool(confirm),
+        return self._client.dispatch(
+            "appointment_book",
+            {
+                "title": title,
+                "start_time": start_time,
+                "end_time": end_time,
+                "customer_id": customer_id,
+                "staff_id": staff_id,
+                "location": location,
+                "description": description,
             },
+            confirm=confirm,
         )
 
-    def reschedule(self, appointment_id: int, *, new_start_time: str, new_end_time: str, reason: str | None = None, confirm: bool = False) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "appointment_reschedule",
-                "args": {
-                    "appointment_id": appointment_id,
-                    "new_start_time": new_start_time,
-                    "new_end_time": new_end_time,
-                    "reason": reason,
-                },
-                "confirm": bool(confirm),
+    def reschedule(
+        self,
+        appointment_id: int,
+        *,
+        new_start_time: str,
+        new_end_time: str | None = None,
+        notify_customer: bool | None = None,
+        confirm: bool = False,
+    ) -> dict[str, Any]:
+        return self._client.dispatch(
+            "appointment_reschedule",
+            {
+                "appointment_id": appointment_id,
+                "new_start_time": new_start_time,
+                "new_end_time": new_end_time,
+                "notify_customer": notify_customer,
             },
+            confirm=confirm,
         )
 
-    def cancel(self, appointment_id: int, *, reason: str | None = None, confirm: bool = False) -> dict[str, Any]:
-        return self._client.post(
-            "/api/v1/ada/cli-dispatch",
-            json={
-                "verb": "appointment_cancel",
-                "args": {"appointment_id": appointment_id, "reason": reason},
-                "confirm": bool(confirm),
-            },
+    def cancel(
+        self, appointment_id: int, *, reason: str | None = None, confirm: bool = False
+    ) -> dict[str, Any]:
+        return self._client.dispatch(
+            "appointment_cancel",
+            {"appointment_id": appointment_id, "reason": reason},
+            confirm=confirm,
         )

@@ -1,16 +1,17 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
 name = "solidnumber"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Official Python SDK for Solid# — AI business infrastructure (CRM, payments, voice AI, agents)"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "BUSL-1.1" }
+license = "BUSL-1.1"
+license-files = ["LICENSE"]
 authors = [
-    { name = "Adam Campbell", email = "adam@solidnumber.com" },
+    { name = "Adam Campbell", email = "sales@solidnumber.com" },
 ]
 keywords = [
     "solidnumber",
@@ -55,6 +56,9 @@ Documentation = "https://solidnumber.com/docs/api"
 Repository = "https://github.com/Solidnumber/solid-python"
 Issues = "https://github.com/Solidnumber/solid-python/issues"
 "npm CLI" = "https://www.npmjs.com/package/@solidnumber/cli"
+
+[tool.hatch.version]
+path = "src/solidnumber/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/solidnumber"]

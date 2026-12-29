@@ -1,6 +1,6 @@
 """SolidClient — sync HTTP client for the Solid# REST API.
 
-Design choices for v0.0.1:
+Design choices:
   - Sync only. Async client is on the roadmap; httpx supports both so the
     later layer is mechanical.
   - Hand-written, not generated. The 1,615-endpoint codegen pass comes
@@ -17,12 +17,12 @@ from typing import Any
 
 import httpx
 
-from ._errors import SolidError, raise_for_status
-
+from ._errors import SolidError, raise_for_action, raise_for_status
+from ._version import __version__
 
 DEFAULT_BASE_URL = "https://api.solidnumber.com"
 DEFAULT_TIMEOUT = 30.0
-USER_AGENT_PREFIX = "solidnumber-python/0.0.1"
+USER_AGENT_PREFIX = f"solidnumber-python/{__version__}"
 
 
 class SolidClient:
@@ -43,7 +43,7 @@ class SolidClient:
         client = SolidClient()
 
         contacts = client.contacts.list(limit=20)
-        for c in contacts["items"]:
+        for c in contacts["contacts"]:
             print(c["name"], c["email"])
     """
 
@@ -77,9 +77,16 @@ class SolidClient:
 
         # Resource namespaces. Imported lazily here to avoid circular import.
         from ._resources import (
-            ContactsResource, HealthResource, VoiceResource,
-            KbResource, CalendarResource, GmailResource, EmailResource,
-            DealsResource, LeadsResource, AppointmentsResource,
+            AppointmentsResource,
+            CalendarResource,
+            ContactsResource,
+            DealsResource,
+            EmailResource,
+            GmailResource,
+            HealthResource,
+            KbResource,
+            LeadsResource,
+            VoiceResource,
         )
 
         self.health = HealthResource(self)
@@ -150,7 +157,30 @@ class SolidClient:
                 # so 502 HTML from a CDN edge isn't dumped wholesale.
                 body = {"detail": response.text[:500]}
 
-        raise_for_status(status_code=response.status_code, body=body, request_id=request_id)
+        raise_for_status(
+            status_code=response.status_code,
+            body=body,
+            request_id=request_id,
+            retry_after=response.headers.get("Retry-After"),
+        )
+        return body
+
+    def dispatch(self, verb: str, args: dict[str, Any], *, confirm: bool = False) -> Any:
+        """Run one action by name. Raises `ActionError` when the action did not run.
+
+        The API answers a refused action with HTTP 200 and `{"ok": false}`, so
+        the status code alone would report a failure as a success. Arguments
+        left as None are not sent.
+        """
+        body = self.post(
+            "/api/v1/ada/cli-dispatch",
+            json={
+                "verb": verb,
+                "args": {k: v for k, v in args.items() if v is not None},
+                "confirm": bool(confirm),
+            },
+        )
+        raise_for_action(body)
         return body
 
     # Convenience wrappers — keep the resource code readable.

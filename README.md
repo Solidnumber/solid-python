@@ -3,19 +3,16 @@
 [![PyPI](https://img.shields.io/badge/pypi-coming%20soon-yellow)](https://pypi.org/project/solidnumber/)
 [![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue.svg)](LICENSE)
 
-Run an AI-powered business from Python. CRM, payments, voice AI, 116 agents,
-1,615 REST endpoints — typed Python interface, the same auth and error envelope
-as the Node CLI.
+Run a Solid# business from Python: contacts, deals, appointments, email, texts,
+calls and the knowledge base, plus direct access to the rest of the REST API.
 
-> **Status: 0.0.1 (alpha).** Hand-written core (auth, error envelope, request
-> plumbing) verified by 17 tests. Resource coverage is intentionally narrow
-> (`health`, `contacts.list`) — the full surface lands in v0.1 once the
-> codegen pass over `openapi.json` is in. See [Roadmap](#roadmap).
+> **Status: alpha.** The methods in the table below are covered. For anything
+> else, use the low-level request methods.
 
 ## Install
 
 ```bash
-pip install solidnumber  # PyPI publish coming with v0.1
+pip install git+https://github.com/Solidnumber/solid-python.git
 ```
 
 For local dev today:
@@ -43,7 +40,7 @@ print(client.health.check())
 
 # Authenticated endpoint:
 page = client.contacts.list(limit=20, search="acme")
-for c in page["items"]:
+for c in page["contacts"]:
     print(c["name"], c.get("email"))
 ```
 
@@ -75,6 +72,7 @@ from solidnumber import (
     NotFoundError,
     ValidationError,
     ServerError,
+    ActionError,
 )
 
 client = SolidClient()
@@ -94,6 +92,9 @@ except NotFoundError:
 except ValidationError as e:
     # 400 / 422 — request shape rejected; e.details usually lists fields
     print(f"validation failed: {e.details}")
+except ActionError as e:
+    # the API answered, but the action did not run
+    print(f"not done: {e.code}: {e.message}")
 except ServerError:
     # 5xx — safe to retry idempotent operations
     print("server error; retry")
@@ -107,13 +108,22 @@ The error envelope mirrors the same shape the
 emits with `--json`, so a Python service and a Node service handling the same
 backend errors look the same in code.
 
-## Resource coverage (v0.0.1)
+## What is covered
 
 | Resource | Method | Endpoint | Status |
 |---|---|---|---|
 | `client.health` | `.check()` | `GET /api/v1/health` | ✅ |
 | `client.contacts` | `.list(limit=, offset=, search=)` | `GET /api/v1/crm/contacts` | ✅ |
-| All 1,613 other endpoints | — | — | 🚧 [Roadmap](#roadmap) |
+| `client.voice` | `.outbound_call()`, `.send_sms()` | action | ✅ |
+| `client.email` / `client.gmail` | `.send()` | action | ✅ |
+| `client.calendar` | `.create_event()` | action | ✅ |
+| `client.appointments` | `.book()`, `.reschedule()`, `.cancel()` | action | ✅ |
+| `client.deals` | `.create()`, `.advance()`, `.won()` | action | ✅ |
+| `client.leads` | `.promote()` | action | ✅ |
+| `client.kb` | `.create()`, `.update()` | action | ✅ |
+| `client.dispatch(verb, args)` | any action by name | `POST /api/v1/ada/cli-dispatch` | ✅ |
+
+Every action needs `confirm=True`. Without it the server refuses and nothing runs.
 
 For unmapped endpoints today, you can use the low-level request methods:
 
@@ -131,11 +141,11 @@ generated resources later without breaking.
 ## Roadmap
 
 - **v0.1** — full resource coverage generated from `openapi.json` via
-  `openapi-python-client`, hand-polished on top of the v0.0.1 core. Async
+  `openapi-python-client`, hand-polished on top of the current core. Async
   client (`AsyncSolidClient`). Pagination iterators
   (`for c in client.contacts.iter_all(): ...`). Webhook signature verify.
   Idempotency-Key header support. Rate-limit auto-backoff.
-- **v1.0** — PyPI publish, semver-stable surface, type stubs verified
+- **v1.0** — semver-stable surface, type stubs verified
   end-to-end against `openapi.json` in CI.
 
 ## Related projects
@@ -143,7 +153,7 @@ generated resources later without breaking.
 - [`@solidnumber/cli`](https://www.npmjs.com/package/@solidnumber/cli) — Node CLI
   + TS SDK. Same backend, same auth, same error envelope.
 - [`@solidnumber/mcp`](https://www.npmjs.com/package/@solidnumber/mcp) — MCP
-  server for Claude Code, Cursor, Windsurf. 608 tools.
+  server for Claude Code, Cursor, Windsurf.
 - [REST API reference](https://solidnumber.com/docs/api) — full endpoint
   catalog.
 

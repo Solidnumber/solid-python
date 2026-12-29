@@ -81,11 +81,35 @@ class ServerError(SolidError):
     """5xx — server-side fault. Safe to retry idempotent operations."""
 
 
+class ActionError(SolidError):
+    """The API answered, but the action did not run (`{"ok": false}`).
+
+    `code` is the server's reason, for example `invalid_arguments`.
+    """
+
+
+def raise_for_action(body: Any) -> None:
+    """Raise when an action's answer says it did not run."""
+    if not isinstance(body, dict) or body.get("ok") is not False:
+        return
+    err = body.get("error")
+    if not isinstance(err, dict):
+        raise ActionError(str(err or "the action did not run"), details=body)
+    code = err.get("reason") or err.get("code")
+    raise ActionError(
+        str(err.get("message") or code or "the action did not run"),
+        code=code,
+        status_code=200,
+        details=err,
+    )
+
+
 def raise_for_status(
     *,
     status_code: int,
     body: Any,
     request_id: str | None = None,
+    retry_after: str | None = None,
 ) -> None:
     """Inspect a response body + status and raise the right typed error.
 
@@ -107,10 +131,26 @@ def raise_for_status(
             message = str(err.get("message") or message)
             details = err.get("details") or {}
         elif "detail" in body:
-            # FastAPI default shape: {"detail": "..."}
-            message = str(body["detail"])
+            detail = body["detail"]
+            if isinstance(detail, dict):
+                # {"detail": {"error": "confirmation_required", "message": "..."}}
+                reason = detail.get("error") or detail.get("code")
+                code = reason if isinstance(reason, str) else None
+                message = str(detail.get("message") or code or message)
+                details = detail
+            elif isinstance(detail, list):
+                # FastAPI validation: a list of {"loc", "msg", "type"}
+                message = "; ".join(
+                    str(d.get("msg", d)) if isinstance(d, dict) else str(d) for d in detail
+                ) or message
+                details = {"errors": detail}
+            else:
+                message = str(detail)
         elif "message" in body:
             message = str(body["message"])
+
+    if retry_after and retry_after.isdigit() and "retry_after" not in details:
+        details = {**details, "retry_after": int(retry_after)}
 
     cls: type[SolidError]
     if status_code in (401, 403):

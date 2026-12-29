@@ -8,7 +8,6 @@ all the typed error subclasses, and request-id surfacing.
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Iterator
 from typing import Any
 
@@ -24,7 +23,6 @@ from solidnumber import (
     SolidError,
     ValidationError,
 )
-
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 

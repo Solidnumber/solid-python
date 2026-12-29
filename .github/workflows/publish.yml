@@ -1,0 +1,57 @@
+# Publishes to PyPI. Runs ONLY when a v* tag is pushed; a normal push publishes nothing.
+#
+# No password or key is stored. PyPI trusts this repository and this file
+# (pypi.org -> Your account -> Publishing):
+#   Project name: solidnumber | Owner: Solidnumber | Repository: solid-python
+#   Workflow: publish.yml     | Environment: (blank)
+#
+# To release: change src/solidnumber/_version.py, commit, then push the tag vX.Y.Z.
+name: publish
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]" build twine
+      - name: The tag must match the version
+        run: |
+          V=$(python -c "import solidnumber; print(solidnumber.__version__)")
+          test "$GITHUB_REF_NAME" = "v$V" || { echo "::error::tag $GITHUB_REF_NAME is not v$V"; exit 1; }
+      - run: ruff check .
+      - run: mypy src
+      - run: pytest -q
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: The built package installs and imports on its own
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/python -c "import solidnumber; solidnumber.SolidClient(); print(solidnumber.__version__)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # the short-lived pass PyPI checks; nothing else is granted
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

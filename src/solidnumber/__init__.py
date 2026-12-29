@@ -12,7 +12,7 @@ Quickstart:
 
     # Authenticated endpoint
     page = client.contacts.list(limit=20, search="acme")
-    for c in page["items"]:
+    for c in page["contacts"]:
         print(c["name"], c.get("email"))
 
 Errors raise typed exceptions:
@@ -35,6 +35,7 @@ https://solidnumber.com/docs/api for the underlying REST API.
 """
 from ._client import SolidClient
 from ._errors import (
+    ActionError,
     AuthError,
     NotFoundError,
     RateLimitError,
@@ -42,15 +43,17 @@ from ._errors import (
     SolidError,
     ValidationError,
 )
+from ._version import __version__
 
 __all__ = [
+    "ActionError",
+    "AuthError",
+    "NotFoundError",
+    "RateLimitError",
+    "ServerError",
     "SolidClient",
     "SolidError",
-    "AuthError",
-    "RateLimitError",
-    "NotFoundError",
     "ValidationError",
-    "ServerError",
+    "__version__",
 ]
 
-__version__ = "0.0.1"
